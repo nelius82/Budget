@@ -56,6 +56,10 @@
         </p>
       </div>
       <div class="flex items-center gap-2">
+        <span id="sync-status" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="sync-text">Connecting...</span>
+        </span>
         <button
           id="open-settings-btn"
           type="button"
@@ -314,6 +318,22 @@
           </div>
         </div>
 
+        <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+          <label for="setup-room-code" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+            Shared Room Code (Live Sync)
+          </label>
+          <input
+            id="setup-room-code"
+            type="text"
+            maxlength="32"
+            placeholder="e.g., family-budget"
+            class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-semibold lowercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+            Enter the exact same code on both phones to keep totals synced live.
+          </p>
+        </div>
+
         <div class="flex items-center gap-2 pt-2">
           <button
             type="submit"
@@ -351,12 +371,26 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
     /**
      * Personal Budget Tracker - Single File Web App
-     * Persists data in localStorage under STORAGE_KEY.
+     * Syncs live across devices using Firebase Firestore.
      */
-    const STORAGE_KEY = 'personal_budget_tracker_v1';
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribeSnapshot = null;
+
+    // Determine initial room code from URL (?room=...) or default
+    const urlParams = new URLSearchParams(window.location.search);
+    let roomCode = (urlParams.get('room') || 'default-budget').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'default-budget';
 
     // Category emoji lookup
     const CATEGORY_ICONS = {
@@ -368,6 +402,20 @@
       Entertainment: '🎬',
       Other: '📦',
     };
+
+    function setSyncStatus(status, label) {
+      const dot = document.getElementById('sync-dot');
+      const text = document.getElementById('sync-text');
+      if (!dot || !text) return;
+      text.textContent = label;
+      if (status === 'live') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+      } else if (status === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      }
+    }
 
     /**
      * Computes a safe date for a given payday (1-31) inside year/month (0-indexed).
@@ -417,29 +465,95 @@
       };
     }
 
-    // Load & Save helpers with error handling
-    function loadState() {
+    let state = createDefaultState();
+
+    function getBudgetDocRef(code) {
+      return doc(db, 'artifacts', appId, 'public', 'data', 'budget_rooms', code);
+    }
+
+    async function saveState() {
+      if (!db || !currentUser) return;
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return createDefaultState();
-        const parsed = JSON.parse(raw);
-        return { ...createDefaultState(), ...parsed };
+        setSyncStatus('syncing', 'Saving...');
+        await setDoc(getBudgetDocRef(roomCode), {
+          ...state,
+          updatedAt: new Date().toISOString(),
+        });
+        setSyncStatus('live', 'Synced');
       } catch (err) {
-        console.error('Failed to load state from localStorage:', err);
-        return createDefaultState();
+        console.error('Failed to save state to cloud:', err);
+        setSyncStatus('error', 'Sync Error');
+        showToast('Could not sync data');
       }
     }
 
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (err) {
-        console.error('Failed to save state to localStorage:', err);
-        showToast('Could not save data locally');
+    function subscribeToRoom(code) {
+      if (!db || !currentUser) return;
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
       }
+
+      roomCode = code.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'default-budget';
+      setSyncStatus('syncing', 'Syncing...');
+
+      // Update URL query param without reloading so sharing the link shares the same room
+      // Skip on blob: / sandboxed preview URLs where history.replaceState throws a SecurityError
+      try {
+        if (window.location.protocol.startsWith('http')) {
+          const newUrl = new URL(window.location.href);
+          newUrl.searchParams.set('room', roomCode);
+          window.history.replaceState({}, '', newUrl);
+        }
+      } catch (e) {
+        // Ignore in sandboxed iframes
+      }
+
+      unsubscribeSnapshot = onSnapshot(
+        getBudgetDocRef(roomCode),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            state = { ...createDefaultState(), ...data };
+            render();
+          } else {
+            state = createDefaultState();
+            render();
+            if (!state.initialized) {
+              openSettingsModal();
+            }
+          }
+          setSyncStatus('live', 'Synced');
+        },
+        (err) => {
+          console.error('Live sync error:', err);
+          setSyncStatus('error', 'Offline');
+        }
+      );
     }
 
-    let state = loadState();
+    async function initCloudSync() {
+      if (!firebaseConfig) {
+        setSyncStatus('error', 'No Sync Config');
+        return;
+      }
+      try {
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        subscribeToRoom(roomCode);
+      } catch (err) {
+        console.error('Authentication/Init error:', err);
+        setSyncStatus('error', 'Offline');
+      }
+    }
 
     // --- Date Utilities ---
     function formatDateInput(dateObj) {
@@ -752,6 +866,7 @@
       document.getElementById('setup-payday').value = state.paydayDay || 26;
       document.getElementById('setup-start-date').value = state.startDate;
       document.getElementById('setup-end-date').value = state.endDate;
+      document.getElementById('setup-room-code').value = roomCode;
       settingsModal.classList.remove('hidden');
     }
 
@@ -777,7 +892,7 @@
     });
 
     // Save Settings Form
-    document.getElementById('settings-form').addEventListener('submit', (e) => {
+    document.getElementById('settings-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const totalVal = parseFloat(document.getElementById('setup-total').value);
       const currencyVal = document.getElementById('setup-currency').value.trim().toUpperCase() || 'AED';
@@ -785,6 +900,7 @@
       const defaultCycle = computePaydayCycle(paydayVal);
       const startDateVal = document.getElementById('setup-start-date').value || defaultCycle.startDate;
       const endDateVal = document.getElementById('setup-end-date').value || defaultCycle.endDate;
+      const newRoomVal = document.getElementById('setup-room-code').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'default-budget';
 
       if (isNaN(totalVal) || totalVal < 0) {
         showToast('Please enter a valid total amount');
@@ -798,14 +914,18 @@
       state.startDate = startDateVal;
       state.endDate = endDateVal;
 
-      saveState();
+      if (newRoomVal !== roomCode) {
+        subscribeToRoom(newRoomVal);
+      }
+
+      await saveState();
       closeSettingsModal();
       render();
       showToast('Budget updated');
     });
 
     // Add Expense Form
-    document.getElementById('expense-form').addEventListener('submit', (e) => {
+    document.getElementById('expense-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const amountInput = document.getElementById('expense-amount');
       const noteInput = document.getElementById('expense-note');
@@ -827,7 +947,7 @@
       };
 
       state.transactions.push(newTx);
-      saveState();
+      await saveState();
       render();
 
       // Clear inputs for quick next entry
@@ -838,13 +958,13 @@
     });
 
     // Delete / Undo Transaction
-    document.getElementById('transaction-list').addEventListener('click', (e) => {
+    document.getElementById('transaction-list').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-delete-id]');
       if (!btn) return;
       const id = Number(btn.getAttribute('data-delete-id'));
       const removed = state.transactions.find((t) => t.id === id);
       state.transactions = state.transactions.filter((t) => t.id !== id);
-      saveState();
+      await saveState();
       render();
       if (removed) {
         showToast(`Restored +${state.currency} ${formatMoney(removed.amount)}`);
@@ -860,9 +980,9 @@
       confirmResetModal.classList.add('hidden');
     });
 
-    document.getElementById('confirm-reset-btn').addEventListener('click', () => {
+    document.getElementById('confirm-reset-btn').addEventListener('click', async () => {
       state = createDefaultState();
-      saveState();
+      await saveState();
       confirmResetModal.classList.add('hidden');
       closeSettingsModal();
       render();
@@ -876,10 +996,8 @@
     // Initial render
     render();
 
-    // Prompt first-time setup if never initialized
-    if (!state.initialized) {
-      openSettingsModal();
-    }
+    // Start live cloud sync
+    initCloudSync();
   </script>
 </body>
 </html>
