@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Budget Tracker</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Subtle smooth transitions and custom scrollbars */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .progress-bar-fill {
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+    }
+    /* Hide number input spinners for a cleaner mobile look */
+    input[type='number']::-webkit-inner-spin-button,
+    input[type='number']::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type='number'] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased selection:bg-emerald-200 selection:text-emerald-900">
+  <!-- Main App Container -->
+  <div class="max-w-3xl mx-auto px-4 py-6 sm:py-10 pb-20">
+    
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          Budget Tracker
+        </h1>
+        <p id="header-subtitle" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+          Track your total &amp; weekly spending until Sunday
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="open-settings-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          aria-label="Edit Budget Settings"
+        >
+          <svg class="w-4 h-4 text-slate-600 dark:text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span class="hidden sm:inline">Settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Toast Notification Banner (Replaces alert) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium shadow-lg transition-all duration-300">
+      <span id="toast-message"></span>
+    </div>
+
+    <!-- Running Totals Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <!-- Card 1: Total Remaining -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+            Total Remaining
+          </span>
+          <span id="total-status-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
+            100% left
+          </span>
+        </div>
+        <div class="flex items-baseline gap-1.5 mb-3 overflow-hidden">
+          <span id="total-currency" class="text-xs font-semibold text-slate-400 dark:text-slate-500 shrink-0">AED</span>
+          <span id="total-remaining-value" class="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums truncate">0.00</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="total-progress-bar" class="progress-bar-fill h-full bg-emerald-500 rounded-full" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Card 2: This Week (to Sunday) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+            This Week
+          </span>
+          <span id="days-left-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 shrink-0">
+            -- days left
+          </span>
+        </div>
+        <div class="flex items-baseline gap-1.5 mb-3 overflow-hidden">
+          <span id="weekly-currency" class="text-xs font-semibold text-slate-400 dark:text-slate-500 shrink-0">AED</span>
+          <span id="weekly-remaining-value" class="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums truncate">0.00</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="weekly-progress-bar" class="progress-bar-fill h-full bg-emerald-500 rounded-full" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Card 3: Daily Average Available -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+            Daily Avg
+          </span>
+          <span id="daily-status-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
+            Safe / day
+          </span>
+        </div>
+        <div class="flex items-baseline gap-1.5 mb-3 overflow-hidden">
+          <span id="daily-currency" class="text-xs font-semibold text-slate-400 dark:text-slate-500 shrink-0">AED</span>
+          <span id="daily-average-value" class="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums truncate">0.00</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="daily-progress-bar" class="progress-bar-fill h-full bg-emerald-500 rounded-full" style="width: 100%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Add Expense Card -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm mb-6">
+      <h2 class="text-sm font-bold text-slate-800 dark:text-slate-200 mb-3.5">Log an Expense</h2>
+      <form id="expense-form" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="expense-amount" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Amount (<span id="form-currency-label">AED</span>)
+            </label>
+            <input
+              id="expense-amount"
+              type="number"
+              step="0.01"
+              min="0.01"
+              placeholder="0.00"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-base font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow"
+            />
+          </div>
+          <div>
+            <label for="expense-date" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Date
+            </label>
+            <input
+              id="expense-date"
+              type="date"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow"
+            />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label for="expense-note" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Description (optional)
+            </label>
+            <input
+              id="expense-note"
+              type="text"
+              maxlength="60"
+              placeholder="e.g., Coffee, Groceries, Fuel..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow"
+            />
+          </div>
+          <div>
+            <label for="expense-category" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Category
+            </label>
+            <select
+              id="expense-category"
+              class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow"
+            >
+              <option value="Food">🍔 Food</option>
+              <option value="Groceries">🛒 Groceries</option>
+              <option value="Take-Aways">🥡 Take-Aways</option>
+              <option value="Fuel">⛽ Fuel</option>
+              <option value="Shopping">🛍️ Shopping</option>
+              <option value="Entertainment">🎬 Entertainment</option>
+              <option value="Other">📦 Other</option>
+            </select>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-semibold text-sm shadow-sm active:scale-[0.99] transition-all cursor-pointer"
+        >
+          − Subtract from Budget
+        </button>
+      </form>
+    </section>
+
+    <!-- Transaction History -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <div class="flex items-center justify-between mb-3.5">
+        <h2 class="text-sm font-bold text-slate-800 dark:text-slate-200">
+          Transaction History
+        </h2>
+        <span id="tx-count" class="text-xs font-medium text-slate-500 dark:text-slate-400">
+          0 items
+        </span>
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="text-center py-8 px-4">
+        <div class="text-3xl mb-2 opacity-60">💸</div>
+        <p class="text-sm font-medium text-slate-600 dark:text-slate-300">No expenses logged yet</p>
+        <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Add your first purchase above to start tracking.</p>
+      </div>
+
+      <!-- List Container -->
+      <ul id="transaction-list" class="divide-y divide-slate-100 dark:divide-slate-800 hidden"></ul>
+    </section>
+  </div>
+
+  <!-- Setup / Settings Modal -->
+  <div id="settings-modal" class="fixed inset-0 z-40 hidden flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-md p-6 border border-slate-200 dark:border-slate-800 shadow-xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-slate-900 dark:text-white">Budget Settings</h2>
+        <button id="close-settings-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer" aria-label="Close settings">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="settings-form" class="space-y-4">
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label for="setup-total" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              Total Available Money
+            </label>
+            <input
+              id="setup-total"
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              placeholder="5000.00"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div>
+            <label for="setup-currency" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              Currency
+            </label>
+            <input
+              id="setup-currency"
+              type="text"
+              maxlength="5"
+              value="AED"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-semibold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="setup-payday" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+            Monthly Payday (1–31)
+          </label>
+          <input
+            id="setup-payday"
+            type="number"
+            min="1"
+            max="31"
+            value="26"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+            Defaults to the 26th. Changing this automatically updates your cycle dates below.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <div>
+            <label for="setup-start-date" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              Cycle Start Date
+            </label>
+            <input
+              id="setup-start-date"
+              type="date"
+              class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div>
+            <label for="setup-end-date" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              Cycle End Date (Payday)
+            </label>
+            <input
+              id="setup-end-date"
+              type="date"
+              class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 pt-2">
+          <button
+            type="submit"
+            class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition-colors cursor-pointer"
+          >
+            Save Budget
+          </button>
+          <button
+            id="reset-data-btn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-medium text-sm transition-colors cursor-pointer"
+          >
+            New Cycle
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Reset Confirmation Modal (Replaces confirm) -->
+  <div id="confirm-reset-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-sm p-5 border border-slate-200 dark:border-slate-800 shadow-xl">
+      <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1.5">Clear all data?</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">
+        This will permanently delete your budget settings and all logged expenses from this browser.
+      </p>
+      <div class="flex items-center gap-2 justify-end">
+        <button id="cancel-reset-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+          Cancel
+        </button>
+        <button id="confirm-reset-btn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer">
+          Yes, Reset
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Personal Budget Tracker - Single File Web App
+     * Persists data in localStorage under STORAGE_KEY.
+     */
+    const STORAGE_KEY = 'personal_budget_tracker_v1';
+
+    // Category emoji lookup
+    const CATEGORY_ICONS = {
+      Food: '🍔',
+      Groceries: '🛒',
+      'Take-Aways': '🥡',
+      Fuel: '⛽',
+      Shopping: '🛍️',
+      Entertainment: '🎬',
+      Other: '📦',
+    };
+
+    /**
+     * Computes a safe date for a given payday (1-31) inside year/month (0-indexed).
+     */
+    function buildPaydayDate(year, monthIndex, paydayDay) {
+      const clampedDay = Math.min(Math.max(1, Number(paydayDay) || 26), 31);
+      const lastDayOfMonth = new Date(year, monthIndex + 1, 0).getDate();
+      return new Date(year, monthIndex, Math.min(clampedDay, lastDayOfMonth));
+    }
+
+    /**
+     * Computes the default payday cycle:
+     * If today's date >= paydayDay, end date is next month's payday (start is this month's payday).
+     * Otherwise, end date is this month's payday (start is last month's payday).
+     */
+    function computePaydayCycle(paydayDay = 26, referenceDate = new Date()) {
+      const y = referenceDate.getFullYear();
+      const m = referenceDate.getMonth();
+      const d = referenceDate.getDate();
+
+      let startDateObj;
+      let endDateObj;
+      if (d >= paydayDay) {
+        startDateObj = buildPaydayDate(y, m, paydayDay);
+        endDateObj = buildPaydayDate(y, m + 1, paydayDay);
+      } else {
+        startDateObj = buildPaydayDate(y, m - 1, paydayDay);
+        endDateObj = buildPaydayDate(y, m, paydayDay);
+      }
+
+      return {
+        startDate: formatDateInput(startDateObj),
+        endDate: formatDateInput(endDateObj),
+      };
+    }
+
+    function createDefaultState() {
+      const cycle = computePaydayCycle(26);
+      return {
+        initialized: false,
+        totalBudget: 5000,
+        currency: 'AED',
+        paydayDay: 26,
+        startDate: cycle.startDate,
+        endDate: cycle.endDate,
+        transactions: [], // { id, amount, note, category, date }
+      };
+    }
+
+    // Load & Save helpers with error handling
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        const parsed = JSON.parse(raw);
+        return { ...createDefaultState(), ...parsed };
+      } catch (err) {
+        console.error('Failed to load state from localStorage:', err);
+        return createDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Failed to save state to localStorage:', err);
+        showToast('Could not save data locally');
+      }
+    }
+
+    let state = loadState();
+
+    // --- Date Utilities ---
+    function formatDateInput(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseLocalDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    /**
+     * Returns the Monday (00:00:00) and Sunday (23:59:59) bounds for the week containing referenceDate.
+     */
+    function getCurrentWeekBounds(referenceDate = new Date()) {
+      const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+      const day = d.getDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+      const diffToMonday = day === 0 ? -6 : 1 - day;
+      const monday = new Date(d);
+      monday.setDate(d.getDate() + diffToMonday);
+      monday.setHours(0, 0, 0, 0);
+
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      sunday.setHours(23, 59, 59, 999);
+
+      return { monday, sunday };
+    }
+
+    /**
+     * Counts total calendar weeks (Mon–Sun) spanning from startDateStr to endDateStr.
+     */
+    function getTotalCycleWeeks(startDateStr, endDateStr) {
+      const start = parseLocalDate(startDateStr);
+      const end = parseLocalDate(endDateStr);
+      if (end < start) return 1;
+      const { monday: firstMonday } = getCurrentWeekBounds(start);
+      const { sunday: lastSunday } = getCurrentWeekBounds(end);
+      const diffMs = lastSunday.getTime() - firstMonday.getTime();
+      const totalDays = Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1;
+      return Math.max(1, Math.round(totalDays / 7));
+    }
+
+    /**
+     * Days remaining from today until endDateStr (inclusive of today, minimum 1 day).
+     */
+    function getDaysLeftUntilEndDate(endDateStr, referenceDate = new Date()) {
+      const today = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate());
+      const end = parseLocalDate(endDateStr);
+      const diffMs = end.getTime() - today.getTime();
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
+      return Math.max(1, diffDays);
+    }
+
+    /**
+     * Total days in the cycle (inclusive).
+     */
+    function getTotalCycleDays(startDateStr, endDateStr) {
+      const start = parseLocalDate(startDateStr);
+      const end = parseLocalDate(endDateStr);
+      if (end < start) return 1;
+      return Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+    }
+
+    /**
+     * Days left including today until Sunday (e.g., Sunday = 1 day left, Monday = 7 days left).
+     */
+    function getDaysLeftUntilSunday(referenceDate = new Date()) {
+      const day = referenceDate.getDay(); // 0 = Sun
+      return day === 0 ? 1 : 8 - day;
+    }
+
+    /**
+     * Calculates number of remaining weeks (minimum 1) from start of current week to target end date.
+     */
+    function getRemainingWeeksCount() {
+      const { monday } = getCurrentWeekBounds();
+      const end = state.endDate ? parseLocalDate(state.endDate) : parseLocalDate(getDefaultEndDate());
+      end.setHours(23, 59, 59, 999);
+
+      const diffMs = end.getTime() - monday.getTime();
+      if (diffMs <= 0) return 1;
+      const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+      return Math.max(1, Math.ceil(diffDays / 7));
+    }
+
+    function formatMoney(num) {
+      return Number(num).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    }
+
+    function formatDisplayDate(dateStr) {
+      const d = parseLocalDate(dateStr);
+      return d.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      });
+    }
+
+    // --- UI Feedback ---
+    let toastTimeout = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-message');
+      msgEl.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    function getStatusColorClasses(ratio) {
+      if (ratio <= 0.15) {
+        return {
+          bar: 'bg-rose-500',
+          badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+        };
+      }
+      if (ratio <= 0.35) {
+        return {
+          bar: 'bg-amber-500',
+          badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+        };
+      }
+      return {
+        bar: 'bg-emerald-500',
+        badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+      };
+    }
+
+    // --- Core Render Logic ---
+    function render() {
+      const { monday, sunday } = getCurrentWeekBounds();
+      const daysLeftInWeek = getDaysLeftUntilSunday();
+      const daysLeftInCycle = getDaysLeftUntilEndDate(state.endDate);
+      const totalCycleDays = getTotalCycleDays(state.startDate, state.endDate);
+      const totalCycleWeeks = getTotalCycleWeeks(state.startDate, state.endDate);
+
+      // Calculate totals across the active cycle
+      let totalSpent = 0;
+      let weekSpent = 0;
+
+      for (const tx of state.transactions) {
+        const amt = Number(tx.amount) || 0;
+        totalSpent += amt;
+        const txDate = parseLocalDate(tx.date);
+        if (txDate >= monday && txDate <= sunday) {
+          weekSpent += amt;
+        }
+      }
+
+      // Card 1: Total Remaining
+      const totalRemaining = state.totalBudget - totalSpent;
+      const totalRatio = state.totalBudget > 0 ? Math.max(0, Math.min(1, totalRemaining / state.totalBudget)) : 0;
+      const totalColors = getStatusColorClasses(totalRatio);
+
+      // Card 2: Equal Weekly Allowance (Original Total ÷ Total Mon–Sun Weeks in Cycle)
+      const weeklyAllowance = state.totalBudget / totalCycleWeeks;
+      const weeklyRemaining = weeklyAllowance - weekSpent;
+      const weeklyRatio = weeklyAllowance > 0 ? Math.max(0, Math.min(1, weeklyRemaining / weeklyAllowance)) : 0;
+      const weeklyColors = getStatusColorClasses(weeklyRatio);
+
+      // Card 3: Daily Average Available (Current Running Total ÷ Days Left until Payday)
+      const dailyAvailable = totalRemaining / daysLeftInCycle;
+      const originalDailyAvg = state.totalBudget / totalCycleDays;
+      const dailyRatio = originalDailyAvg > 0 ? Math.max(0, Math.min(1, dailyAvailable / originalDailyAvg)) : 0;
+      const dailyColors = getStatusColorClasses(dailyRatio);
+
+      // Update Currency Labels
+      const cur = (state.currency || 'AED').toUpperCase();
+      document.getElementById('total-currency').textContent = cur;
+      document.getElementById('weekly-currency').textContent = cur;
+      document.getElementById('daily-currency').textContent = cur;
+      document.getElementById('form-currency-label').textContent = cur;
+
+      // Update Card 1: Total Remaining
+      const totalValEl = document.getElementById('total-remaining-value');
+      totalValEl.textContent = formatMoney(totalRemaining);
+      totalValEl.className = `text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums truncate ${
+        totalRemaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+      }`;
+
+      const totalBar = document.getElementById('total-progress-bar');
+      totalBar.style.width = `${(totalRatio * 100).toFixed(1)}%`;
+      totalBar.className = `progress-bar-fill h-full rounded-full ${totalColors.bar}`;
+
+      const totalBadge = document.getElementById('total-status-badge');
+      totalBadge.textContent = totalRemaining < 0 ? 'Over budget' : `${Math.round(totalRatio * 100)}% left`;
+      totalBadge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${totalColors.badge}`;
+
+      // Update Card 2: This Week (to Sunday)
+      const weeklyValEl = document.getElementById('weekly-remaining-value');
+      weeklyValEl.textContent = formatMoney(weeklyRemaining);
+      weeklyValEl.className = `text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums truncate ${
+        weeklyRemaining < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+      }`;
+
+      const weeklyBar = document.getElementById('weekly-progress-bar');
+      weeklyBar.style.width = `${(weeklyRatio * 100).toFixed(1)}%`;
+      weeklyBar.className = `progress-bar-fill h-full rounded-full ${weeklyColors.bar}`;
+
+      document.getElementById('days-left-badge').textContent =
+        daysLeftInWeek === 1 ? 'Last day (Sun)' : `${daysLeftInWeek} days left`;
+
+      // Update Card 3: Daily Average Available
+      const dailyValEl = document.getElementById('daily-average-value');
+      dailyValEl.textContent = formatMoney(dailyAvailable);
+      dailyValEl.className = `text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums truncate ${
+        dailyAvailable < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+      }`;
+
+      const dailyBar = document.getElementById('daily-progress-bar');
+      dailyBar.style.width = `${(dailyRatio * 100).toFixed(1)}%`;
+      dailyBar.className = `progress-bar-fill h-full rounded-full ${dailyColors.bar}`;
+
+      const dailyBadge = document.getElementById('daily-status-badge');
+      dailyBadge.textContent = dailyAvailable < 0 ? 'Over budget' : 'Safe / day';
+      dailyBadge.className = `text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${dailyColors.badge}`;
+
+      // Update Header Subtitle
+      const endObj = parseLocalDate(state.endDate);
+      const endLabel = endObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const sunLabel = sunday.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      document.getElementById('header-subtitle').textContent =
+        `Cycle ends ${endLabel} · Week ends Sun, ${sunLabel}`;
+
+      // Render Transaction List
+      const listEl = document.getElementById('transaction-list');
+      const emptyEl = document.getElementById('empty-state');
+      const countEl = document.getElementById('tx-count');
+      const txCount = state.transactions.length;
+      countEl.textContent = txCount === 1 ? '1 item' : `${txCount} items`;
+
+      if (txCount === 0) {
+        listEl.classList.add('hidden');
+        emptyEl.classList.remove('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+
+      const sorted = [...state.transactions].sort((a, b) => {
+        if (a.date !== b.date) return b.date.localeCompare(a.date);
+        return b.id - a.id;
+      });
+
+      listEl.innerHTML = sorted
+        .map((tx) => {
+          const icon = CATEGORY_ICONS[tx.category] || '📦';
+          const title = escapeHtml(tx.note || tx.category || 'Expense');
+          const txDate = parseLocalDate(tx.date);
+          const isThisWeek = txDate >= monday && txDate <= sunday;
+          return `
+            <li class="flex items-center justify-between py-3 gap-3 group">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-base shrink-0">
+                  ${icon}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">${title}</p>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">
+                    ${formatDisplayDate(tx.date)}${isThisWeek ? ' · <span class="text-emerald-600 dark:text-emerald-400">This week</span>' : ''}
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <span class="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  −${cur} ${formatMoney(tx.amount)}
+                </span>
+                <button
+                  type="button"
+                  data-delete-id="${tx.id}"
+                  class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                  title="Delete and restore amount"
+                  aria-label="Delete transaction"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
+            </li>
+          `;
+        })
+        .join('');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // --- Modal Controls ---
+    const settingsModal = document.getElementById('settings-modal');
+    const confirmResetModal = document.getElementById('confirm-reset-modal');
+
+    function openSettingsModal() {
+      document.getElementById('setup-total').value = state.totalBudget || '';
+      document.getElementById('setup-currency').value = state.currency || 'AED';
+      document.getElementById('setup-payday').value = state.paydayDay || 26;
+      document.getElementById('setup-start-date').value = state.startDate;
+      document.getElementById('setup-end-date').value = state.endDate;
+      settingsModal.classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      settingsModal.classList.add('hidden');
+    }
+
+    // --- Event Listeners ---
+    document.getElementById('open-settings-btn').addEventListener('click', openSettingsModal);
+    document.getElementById('close-settings-btn').addEventListener('click', closeSettingsModal);
+
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) closeSettingsModal();
+    });
+
+    // Auto-update start & end date inputs when user changes payday day
+    document.getElementById('setup-payday').addEventListener('change', (e) => {
+      const pDay = Math.min(Math.max(1, parseInt(e.target.value, 10) || 26), 31);
+      e.target.value = pDay;
+      const cycle = computePaydayCycle(pDay);
+      document.getElementById('setup-start-date').value = cycle.startDate;
+      document.getElementById('setup-end-date').value = cycle.endDate;
+    });
+
+    // Save Settings Form
+    document.getElementById('settings-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const totalVal = parseFloat(document.getElementById('setup-total').value);
+      const currencyVal = document.getElementById('setup-currency').value.trim().toUpperCase() || 'AED';
+      const paydayVal = Math.min(Math.max(1, parseInt(document.getElementById('setup-payday').value, 10) || 26), 31);
+      const defaultCycle = computePaydayCycle(paydayVal);
+      const startDateVal = document.getElementById('setup-start-date').value || defaultCycle.startDate;
+      const endDateVal = document.getElementById('setup-end-date').value || defaultCycle.endDate;
+
+      if (isNaN(totalVal) || totalVal < 0) {
+        showToast('Please enter a valid total amount');
+        return;
+      }
+
+      state.initialized = true;
+      state.totalBudget = totalVal;
+      state.currency = currencyVal;
+      state.paydayDay = paydayVal;
+      state.startDate = startDateVal;
+      state.endDate = endDateVal;
+
+      saveState();
+      closeSettingsModal();
+      render();
+      showToast('Budget updated');
+    });
+
+    // Add Expense Form
+    document.getElementById('expense-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const amountInput = document.getElementById('expense-amount');
+      const noteInput = document.getElementById('expense-note');
+      const dateInput = document.getElementById('expense-date');
+      const categoryInput = document.getElementById('expense-category');
+
+      const amount = parseFloat(amountInput.value);
+      if (isNaN(amount) || amount <= 0) {
+        showToast('Enter an amount greater than 0');
+        return;
+      }
+
+      const newTx = {
+        id: Date.now(),
+        amount,
+        note: noteInput.value.trim(),
+        category: categoryInput.value,
+        date: dateInput.value || formatDateInput(new Date()),
+      };
+
+      state.transactions.push(newTx);
+      saveState();
+      render();
+
+      // Clear inputs for quick next entry
+      amountInput.value = '';
+      noteInput.value = '';
+      amountInput.focus();
+      showToast(`Logged −${state.currency} ${formatMoney(amount)}`);
+    });
+
+    // Delete / Undo Transaction
+    document.getElementById('transaction-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-delete-id]');
+      if (!btn) return;
+      const id = Number(btn.getAttribute('data-delete-id'));
+      const removed = state.transactions.find((t) => t.id === id);
+      state.transactions = state.transactions.filter((t) => t.id !== id);
+      saveState();
+      render();
+      if (removed) {
+        showToast(`Restored +${state.currency} ${formatMoney(removed.amount)}`);
+      }
+    });
+
+    // Reset Data Flow
+    document.getElementById('reset-data-btn').addEventListener('click', () => {
+      confirmResetModal.classList.remove('hidden');
+    });
+
+    document.getElementById('cancel-reset-btn').addEventListener('click', () => {
+      confirmResetModal.classList.add('hidden');
+    });
+
+    document.getElementById('confirm-reset-btn').addEventListener('click', () => {
+      state = createDefaultState();
+      saveState();
+      confirmResetModal.classList.add('hidden');
+      closeSettingsModal();
+      render();
+      openSettingsModal();
+      showToast('All data cleared');
+    });
+
+    // Initialize default date input to today
+    document.getElementById('expense-date').value = formatDateInput(new Date());
+
+    // Initial render
+    render();
+
+    // Prompt first-time setup if never initialized
+    if (!state.initialized) {
+      openSettingsModal();
+    }
+  </script>
+</body>
+</html>
