@@ -380,8 +380,21 @@
      * Personal Budget Tracker - Single File Web App
      * Syncs live across devices using Firebase Firestore.
      */
+    const MY_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCMy5w1cisK0QmMHclEJABx_F4Qci7Vf_8",
+      authDomain: "budget-31c0b.firebaseapp.com",
+      projectId: "budget-31c0b",
+      storageBucket: "budget-31c0b.firebasestorage.app",
+      messagingSenderId: "635364377687",
+      appId: "1:635364377687:web:f02666da3ea68cc0458f12",
+      measurementId: "G-H00KB112PZ"
+    };
+
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const firebaseConfig =
+      typeof __firebase_config !== 'undefined'
+        ? JSON.parse(__firebase_config)
+        : MY_FIREBASE_CONFIG;
 
     let db = null;
     let auth = null;
@@ -535,6 +548,7 @@
     async function initCloudSync() {
       if (!firebaseConfig) {
         setSyncStatus('error', 'No Sync Config');
+        showToast('Paste your Firebase config in index.html to enable live sync');
         return;
       }
       try {
