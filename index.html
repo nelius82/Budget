@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Personal Budget Tracker</title>
+  <title>Budget</title>
+  <meta name="apple-mobile-web-app-title" content="Budget" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#10b981" />
+  <!-- Custom SVG App Icon (Favicon & iOS Home Screen) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%2310b981'/%3E%3Crect x='34' y='52' width='112' height='80' rx='16' fill='%23ffffff'/%3E%3Cpath d='M34 72a16 16 0 0116-16h80a16 16 0 0116 16v8H34v-8z' fill='%23059669' opacity='0.2'/%3E%3Crect x='104' y='82' width='48' height='24' rx='12' fill='%2310b981'/%3E%3Ccircle cx='116' cy='94' r='5' fill='%23ffffff'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%2310b981'/%3E%3Crect x='34' y='52' width='112' height='80' rx='16' fill='%23ffffff'/%3E%3Cpath d='M34 72a16 16 0 0116-16h80a16 16 0 0116 16v8H34v-8z' fill='%23059669' opacity='0.2'/%3E%3Crect x='104' y='82' width='48' height='24' rx='12' fill='%2310b981'/%3E%3Ccircle cx='116' cy='94' r='5' fill='%23ffffff'/%3E%3C/svg%3E" />
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Inter Font -->
@@ -725,10 +732,10 @@
           weekSpent += amt;
         }
       }
-
-      // Card 1: Total Remaining
+      // Card 1: Total Remaining (always calculated as a percentage of 20,000)
       const totalRemaining = state.totalBudget - totalSpent;
-      const totalRatio = state.totalBudget > 0 ? Math.max(0, Math.min(1, totalRemaining / state.totalBudget)) : 0;
+      const totalBase = 20000;
+      const totalRatio = Math.max(0, Math.min(1, totalRemaining / totalBase));
       const totalColors = getStatusColorClasses(totalRatio);
 
       // Card 2: Equal Weekly Allowance (Original Total ÷ Total Mon–Sun Weeks in Cycle)
